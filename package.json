@@ -1,0 +1,25 @@
+{
+  "name": "airbridge",
+  "version": "1.0.0",
+  "description": "AirDrop-style file sharing over your local network, wrapped in a macOS-inspired interface.",
+  "type": "module",
+  "main": "src/server.js",
+  "bin": {
+    "airbridge": "src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": [
+    "airdrop",
+    "file-sharing",
+    "local-network",
+    "lan",
+    "macos"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
