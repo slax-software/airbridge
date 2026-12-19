@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,17 +11,6 @@ import { createDiscovery } from './discovery.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC_DIR = path.join(__dirname, '..', 'public')
 
-const PORT = Number(process.env.PORT || 4173)
-const DISCOVERY_PORT = Number(process.env.AIRBRIDGE_DISCOVERY_PORT || 45892)
-const DATA_DIR = process.env.AIRBRIDGE_DATA_DIR || path.join(os.tmpdir(), 'airbridge')
-const INCOMING_DIR = path.join(DATA_DIR, 'incoming')
-const DOWNLOAD_DIR =
-  process.env.AIRBRIDGE_DOWNLOAD_DIR || path.join(os.homedir(), 'Downloads', 'AirBridge')
-
-const SELF_ID = crypto.randomUUID()
-const SELF_NAME = os.hostname()
-const MAX_PENDING = 25
-
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -34,47 +22,7 @@ const MIME = {
   '.woff2': 'font/woff2',
 }
 
-let actualPort = 0
-let discovery = null
-
-/** Pending incoming transfers (files sit in a temp dir until accepted). */
-const incoming = []
-/** Recent accepted/declined transfers, for the UI history. */
-const received = []
-/** Connected SSE clients. */
-const sseClients = new Set()
-
-function snapshot() {
-  return {
-    self: { id: SELF_ID, name: SELF_NAME, port: actualPort },
-    devices: discovery ? discovery.list() : [],
-    incoming: incoming.map(({ tmpPath, ...rest }) => rest),
-    received: received.slice(0, 20),
-  }
-}
-
-function broadcast() {
-  const payload = `data: ${JSON.stringify(snapshot())}\n\n`
-  for (const client of sseClients) client.write(payload)
-}
-
-function json(res, status, body) {
-  const data = JSON.stringify(body)
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(data),
-  })
-  res.end(data)
-}
-
-function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type, X-File-Name, X-Sender, X-Sender-Id, X-Batch-Id',
-  )
-}
+const MAX_PENDING = 25
 
 function decodeHeader(value) {
   if (Array.isArray(value)) value = value[0]
@@ -115,201 +63,256 @@ async function moveFile(from, to) {
   }
 }
 
-async function serveStatic(res, pathname) {
-  const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '')
-  const filePath = path.resolve(PUBLIC_DIR, rel)
-  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
-    return json(res, 404, { error: 'not found' })
+/**
+ * Start an AirBridge node: HTTP server, LAN discovery and file transfer API.
+ * Resolves to { url, port, name, close } once the server is listening.
+ */
+export async function startAirBridge(options = {}) {
+  const requestedPort = options.port ?? Number(process.env.PORT ?? 4173)
+  const discoveryPort =
+    options.discoveryPort ?? Number(process.env.AIRBRIDGE_DISCOVERY_PORT ?? 45892)
+  const dataDir =
+    options.dataDir ?? process.env.AIRBRIDGE_DATA_DIR ?? path.join(os.tmpdir(), 'airbridge')
+  const downloadDir =
+    options.downloadDir ??
+    process.env.AIRBRIDGE_DOWNLOAD_DIR ??
+    path.join(os.homedir(), 'Downloads', 'AirBridge')
+
+  const incomingDir = path.join(dataDir, 'incoming')
+  const selfId = crypto.randomUUID()
+  const selfName = options.name ?? os.hostname()
+
+  let actualPort = 0
+  let discovery = null
+
+  /** Pending incoming transfers (files sit in a temp dir until accepted). */
+  const incoming = []
+  /** Recent accepted/declined transfers, for the UI history. */
+  const received = []
+  /** Connected SSE clients. */
+  const sseClients = new Set()
+
+  function snapshot() {
+    return {
+      self: { id: selfId, name: selfName, port: actualPort },
+      devices: discovery ? discovery.list() : [],
+      incoming: incoming.map(({ tmpPath, ...rest }) => rest),
+      received: received.slice(0, 20),
+    }
   }
-  try {
-    const info = await stat(filePath)
-    if (!info.isFile()) return json(res, 404, { error: 'not found' })
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-      'Content-Length': info.size,
-      'Cache-Control': 'no-cache',
+
+  function broadcast() {
+    const payload = `data: ${JSON.stringify(snapshot())}\n\n`
+    for (const client of sseClients) client.write(payload)
+  }
+
+  function json(res, status, body) {
+    const data = JSON.stringify(body)
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': Buffer.byteLength(data),
     })
-    createReadStream(filePath).pipe(res)
-  } catch {
-    json(res, 404, { error: 'not found' })
-  }
-}
-
-function handleEvents(req, res) {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
-    'X-Accel-Buffering': 'no',
-  })
-  res.write('retry: 2000\n\n')
-  res.write(`data: ${JSON.stringify(snapshot())}\n\n`)
-  sseClients.add(res)
-  req.on('close', () => sseClients.delete(res))
-}
-
-async function handleIncoming(req, res) {
-  if (incoming.length >= MAX_PENDING) {
-    return json(res, 429, { error: 'too many pending transfers' })
+    res.end(data)
   }
 
-  const fileName = safeName(decodeHeader(req.headers['x-file-name']) || 'file')
-  const sender = decodeHeader(req.headers['x-sender']) || 'Unknown device'
-  const senderId = String(req.headers['x-sender-id'] || '')
-  const batchId = String(req.headers['x-batch-id'] || crypto.randomUUID())
-  const id = crypto.randomUUID()
-  const tmpPath = path.join(INCOMING_DIR, id)
-
-  try {
-    await pipeline(req, createWriteStream(tmpPath))
-  } catch (err) {
-    await rm(tmpPath, { force: true })
-    throw err
+  function cors(res) {
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, X-File-Name, X-Sender, X-Sender-Id, X-Batch-Id',
+    )
   }
 
-  const info = await stat(tmpPath)
-  incoming.push({
-    id,
-    batchId,
-    fileName,
-    size: info.size,
-    sender,
-    senderId,
-    at: Date.now(),
-    tmpPath,
-  })
-  broadcast()
-  json(res, 200, { id })
-}
+  async function serveStatic(res, pathname) {
+    const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '')
+    const filePath = path.resolve(PUBLIC_DIR, rel)
+    if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
+      return json(res, 404, { error: 'not found' })
+    }
+    try {
+      const info = await stat(filePath)
+      if (!info.isFile()) return json(res, 404, { error: 'not found' })
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+        'Content-Length': info.size,
+        'Cache-Control': 'no-cache',
+      })
+      createReadStream(filePath).pipe(res)
+    } catch {
+      json(res, 404, { error: 'not found' })
+    }
+  }
 
-async function resolveIncoming(id, action, res) {
-  const item = incoming.find((entry) => entry.id === id)
-  if (!item) return json(res, 404, { error: 'transfer not found' })
+  function handleEvents(req, res) {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+      'X-Accel-Buffering': 'no',
+    })
+    res.write('retry: 2000\n\n')
+    res.write(`data: ${JSON.stringify(snapshot())}\n\n`)
+    sseClients.add(res)
+    req.on('close', () => sseClients.delete(res))
+  }
 
-  incoming.splice(incoming.indexOf(item), 1)
+  async function handleIncoming(req, res) {
+    if (incoming.length >= MAX_PENDING) {
+      return json(res, 429, { error: 'too many pending transfers' })
+    }
 
-  if (action === 'accept') {
-    await mkdir(DOWNLOAD_DIR, { recursive: true })
-    const target = await uniqueTarget(DOWNLOAD_DIR, item.fileName)
-    await moveFile(item.tmpPath, target)
+    const fileName = safeName(decodeHeader(req.headers['x-file-name']) || 'file')
+    const sender = decodeHeader(req.headers['x-sender']) || 'Unknown device'
+    const senderId = String(req.headers['x-sender-id'] || '')
+    const batchId = String(req.headers['x-batch-id'] || crypto.randomUUID())
+    const id = crypto.randomUUID()
+    const tmpPath = path.join(incomingDir, id)
+
+    try {
+      await pipeline(req, createWriteStream(tmpPath))
+    } catch (err) {
+      await rm(tmpPath, { force: true })
+      throw err
+    }
+
+    const info = await stat(tmpPath)
+    incoming.push({
+      id,
+      batchId,
+      fileName,
+      size: info.size,
+      sender,
+      senderId,
+      at: Date.now(),
+      tmpPath,
+    })
+    broadcast()
+    json(res, 200, { id })
+  }
+
+  async function resolveIncoming(id, action, res) {
+    const item = incoming.find((entry) => entry.id === id)
+    if (!item) return json(res, 404, { error: 'transfer not found' })
+
+    incoming.splice(incoming.indexOf(item), 1)
+
+    if (action === 'accept') {
+      await mkdir(downloadDir, { recursive: true })
+      const target = await uniqueTarget(downloadDir, item.fileName)
+      await moveFile(item.tmpPath, target)
+      received.unshift({
+        id: item.id,
+        fileName: item.fileName,
+        size: item.size,
+        sender: item.sender,
+        at: Date.now(),
+        status: 'accepted',
+        path: target,
+      })
+      broadcast()
+      return json(res, 200, { ok: true, path: target })
+    }
+
+    await rm(item.tmpPath, { force: true })
     received.unshift({
       id: item.id,
       fileName: item.fileName,
       size: item.size,
       sender: item.sender,
       at: Date.now(),
-      status: 'accepted',
-      path: target,
+      status: 'declined',
     })
     broadcast()
-    return json(res, 200, { ok: true, path: target })
+    json(res, 200, { ok: true })
   }
 
-  await rm(item.tmpPath, { force: true })
-  received.unshift({
-    id: item.id,
-    fileName: item.fileName,
-    size: item.size,
-    sender: item.sender,
-    at: Date.now(),
-    status: 'declined',
-  })
-  broadcast()
-  json(res, 200, { ok: true })
-}
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost')
+    const pathname = url.pathname
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost')
-  const pathname = url.pathname
+    try {
+      if (pathname.startsWith('/api/')) cors(res)
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204)
+        return res.end()
+      }
+
+      if (pathname === '/api/state' && req.method === 'GET') return json(res, 200, snapshot())
+      if (pathname === '/api/events' && req.method === 'GET') return handleEvents(req, res)
+      if (pathname === '/api/incoming' && req.method === 'POST') {
+        return await handleIncoming(req, res)
+      }
+
+      const match = pathname.match(/^\/api\/incoming\/([0-9a-f-]+)\/(accept|decline)$/)
+      if (match && req.method === 'POST') return await resolveIncoming(match[1], match[2], res)
+
+      if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(res, pathname)
+
+      json(res, 405, { error: 'method not allowed' })
+    } catch (err) {
+      console.error('[airbridge]', err)
+      if (!res.headersSent) json(res, 500, { error: err.message })
+      else res.end()
+    }
+  })
+
+  function listen(port) {
+    return new Promise((resolve, reject) => {
+      const onError = (err) => {
+        server.off('listening', onListening)
+        reject(err)
+      }
+      const onListening = () => {
+        server.off('error', onError)
+        resolve()
+      }
+      server.once('error', onError)
+      server.once('listening', onListening)
+      server.listen(port)
+    })
+  }
+
+  // Pending transfers do not survive a restart.
+  await rm(incomingDir, { recursive: true, force: true })
+  await mkdir(incomingDir, { recursive: true })
 
   try {
-    if (pathname.startsWith('/api/')) cors(res)
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204)
-      return res.end()
-    }
-
-    if (pathname === '/api/state' && req.method === 'GET') return json(res, 200, snapshot())
-    if (pathname === '/api/events' && req.method === 'GET') return handleEvents(req, res)
-    if (pathname === '/api/incoming' && req.method === 'POST') return await handleIncoming(req, res)
-
-    const match = pathname.match(/^\/api\/incoming\/([0-9a-f-]+)\/(accept|decline)$/)
-    if (match && req.method === 'POST') return await resolveIncoming(match[1], match[2], res)
-
-    if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(res, pathname)
-
-    json(res, 405, { error: 'method not allowed' })
+    await listen(requestedPort)
   } catch (err) {
-    console.error('[airbridge]', err)
-    if (!res.headersSent) json(res, 500, { error: err.message })
-    else res.end()
+    if (err.code === 'EADDRINUSE') await listen(0)
+    else throw err
   }
-})
 
-function listen(port) {
-  return new Promise((resolve, reject) => {
-    const onError = (err) => {
-      server.off('listening', onListening)
-      reject(err)
-    }
-    const onListening = () => {
-      server.off('error', onError)
-      resolve()
-    }
-    server.once('error', onError)
-    server.once('listening', onListening)
-    server.listen(port)
+  actualPort = server.address().port
+
+  discovery = createDiscovery({
+    id: selfId,
+    name: selfName,
+    port: actualPort,
+    discoveryPort,
+    onChange: broadcast,
   })
-}
 
-function lanAddress() {
-  for (const addresses of Object.values(os.networkInterfaces())) {
-    for (const address of addresses || []) {
-      if (address.family === 'IPv4' && !address.internal) return address.address
-    }
-  }
-  return null
-}
+  const heartbeat = setInterval(() => {
+    for (const client of sseClients) client.write(': ping\n\n')
+  }, 25000)
+  heartbeat.unref()
 
-// Pending transfers do not survive a restart.
-await rm(INCOMING_DIR, { recursive: true, force: true })
-await mkdir(INCOMING_DIR, { recursive: true })
-
-try {
-  await listen(PORT)
-} catch (err) {
-  if (err.code === 'EADDRINUSE') await listen(0)
-  else throw err
-}
-
-actualPort = server.address().port
-
-discovery = createDiscovery({
-  id: SELF_ID,
-  name: SELF_NAME,
-  port: actualPort,
-  discoveryPort: DISCOVERY_PORT,
-  onChange: broadcast,
-})
-
-setInterval(() => {
-  for (const client of sseClients) client.write(': ping\n\n')
-}, 25000).unref()
-
-const lan = lanAddress()
-console.log('')
-console.log(`  AirBridge is running as "${SELF_NAME}"`)
-console.log(`  Local:   http://localhost:${actualPort}`)
-if (lan) console.log(`  Network: http://${lan}:${actualPort}`)
-console.log(`  Receiving files into: ${DOWNLOAD_DIR}`)
-console.log('')
-
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
+  function close() {
+    clearInterval(heartbeat)
     discovery?.close()
     for (const client of sseClients) client.end()
+    sseClients.clear()
     server.close()
-    process.exit(0)
-  })
+  }
+
+  return {
+    url: `http://localhost:${actualPort}`,
+    port: actualPort,
+    name: selfName,
+    downloadDir,
+    close,
+  }
 }

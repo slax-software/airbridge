@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const SERVER = path.join(__dirname, '..', 'src', 'server.js')
+const SERVER = path.join(__dirname, '..', 'src', 'cli.js')
 
 function startServer(env) {
   const child = spawn(process.execPath, [SERVER], {

@@ -2,15 +2,18 @@
   "name": "airbridge",
   "version": "1.0.0",
   "description": "AirDrop-style file sharing over your local network, wrapped in a macOS-inspired interface.",
+  "author": "slax-software",
   "type": "module",
-  "main": "src/server.js",
+  "main": "electron/main.js",
   "bin": {
-    "airbridge": "src/server.js"
+    "airbridge": "src/cli.js"
   },
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
-    "test": "node --test test/"
+    "start": "node src/cli.js",
+    "dev": "node --watch src/cli.js",
+    "test": "node --test test/",
+    "desktop": "electron .",
+    "dist": "electron-builder --win nsis"
   },
   "keywords": [
     "airdrop",
@@ -22,5 +25,42 @@
   "engines": {
     "node": ">=18"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "build": {
+    "appId": "com.slaxsoftware.airbridge",
+    "productName": "AirBridge",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "AirBridge",
+      "artifactName": "AirBridge-Setup.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
 }

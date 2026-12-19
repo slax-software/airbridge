@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AirBridge – AirDrop-style file sharing for your local network</title>
+    <meta
+      name="description"
+      content="AirBridge sends files between devices on your local network with an AirDrop-style flow and a macOS-inspired interface. Free, open source, no cloud."
+    />
+    <meta property="og:title" content="AirBridge" />
+    <meta property="og:description" content="AirDrop-style file sharing over your local network." />
+    <meta property="og:image" content="screenshot.png" />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="#top">
+        <img src="icon.svg" alt="" />
+        <span>AirBridge</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/slax-software/airbridge" class="github-link">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <img class="hero-icon" src="icon.svg" alt="AirBridge app icon" />
+        <h1>AirBridge</h1>
+        <p class="tagline">Send files across the room, not across the internet.</p>
+        <p class="sub">
+          An AirDrop-style file sharer for your local network, wrapped in a macOS-inspired
+          interface. Free, open source, and it never touches the cloud.
+        </p>
+        <div class="cta">
+          <a class="button primary" href="https://github.com/slax-software/airbridge/releases/latest/download/AirBridge-Setup.exe">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4.2-4.2M12 14l-4.2-4.2M5 17.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download for Windows
+          </a>
+          <a class="button" href="https://github.com/slax-software/airbridge">View source</a>
+        </div>
+        <p class="fineprint">Windows 10/11 installer (.exe) · macOS &amp; Linux: run from source · MIT license</p>
+
+        <div class="shot-frame">
+          <div class="shot-titlebar">
+            <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+          </div>
+          <img src="screenshot.png" alt="The AirBridge app showing a nearby device and staged files" />
+        </div>
+      </section>
+
+      <section id="features" class="features">
+        <h2>Everything you'd expect from a drop.</h2>
+        <div class="grid">
+          <article class="card">
+            <div class="card-icon wave"></div>
+            <h3>Finds devices by itself</h3>
+            <p>AirBridge announces itself on your LAN. Other devices simply appear in the sidebar – no pairing codes, no accounts.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon shield"></div>
+            <h3>You stay in control</h3>
+            <p>Nothing is saved until you accept it. Incoming files wait in a temp folder behind an AirDrop-style accept sheet.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon bolt"></div>
+            <h3>Fast and local</h3>
+            <p>Files stream directly between devices over your network. No uploads, no cloud, no size limits imposed by a service.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon mac"></div>
+            <h3>Looks like it belongs on a Mac</h3>
+            <p>Traffic lights, a translucent sidebar, sheets that drop from the title bar and automatic dark mode – on any platform.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="how" class="how">
+        <h2>Three steps, then it's there.</h2>
+        <ol class="steps">
+          <li><span class="step-number">1</span><div><h3>Run AirBridge on both devices</h3><p>Install it on Windows, or run <code>npm start</code> anywhere Node.js lives. They find each other automatically.</p></div></li>
+          <li><span class="step-number">2</span><div><h3>Pick the device</h3><p>Nearby machines show up in the sidebar. Select the one you want to beam to.</p></div></li>
+          <li><span class="step-number">3</span><div><h3>Drop files and send</h3><p>Drag anything into the window, hit Send, and accept on the other side. Done.</p></div></li>
+        </ol>
+        <div class="accept-shot">
+          <div class="shot-frame small">
+            <div class="shot-titlebar">
+              <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+            </div>
+            <img src="incoming.png" alt="The AirBridge accept sheet for incoming files" />
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <img src="icon.svg" alt="" />
+      <p>AirBridge · <a href="https://github.com/slax-software/airbridge">slax-software/airbridge</a> · MIT licensed</p>
+      <p class="firewall-note">First launch may ask for firewall access – that's how it reaches other devices on your network.</p>
+    </footer>
+  </body>
+</html>

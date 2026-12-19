@@ -132,10 +132,39 @@ body {
 }
 
 .light {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 12px;
   height: 12px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.light::after {
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.light.close::after {
+  content: '×';
+}
+
+.light.minimize::after {
+  content: '−';
+}
+
+.light.zoom::after {
+  content: '+';
+}
+
+.traffic-lights:hover .light::after {
+  opacity: 1;
 }
 
 .light.close {
@@ -309,6 +338,17 @@ body {
   color: var(--text-tertiary);
 }
 
+.device-sub::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+
 .device-check {
   margin-left: auto;
   color: var(--accent);
@@ -370,8 +410,8 @@ body {
   border-radius: 50%;
   background: conic-gradient(
     from 0deg,
-    rgba(10, 132, 255, 0.45),
-    rgba(10, 132, 255, 0.08) 70deg,
+    rgba(139, 92, 246, 0.5),
+    rgba(34, 211, 238, 0.12) 70deg,
     transparent 110deg
   );
   animation: sweep 3.2s linear infinite;
@@ -665,9 +705,17 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
-  border-radius: 6px;
-  background: var(--hover);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+  border-radius: 7px;
+  background: linear-gradient(
+    150deg,
+    hsl(var(--hue, 210) 70% 58%),
+    hsl(calc(var(--hue, 210) + 40) 75% 42%)
+  );
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
 }
 
 .transfer-body {
@@ -704,7 +752,7 @@ body {
   height: 100%;
   width: 0;
   border-radius: 2px;
-  background: var(--accent);
+  background: linear-gradient(90deg, #8b5cf6, #6366f1 55%, #06b6d4);
   transition: width 0.2s ease;
 }
 
@@ -785,6 +833,13 @@ body {
   height: 52px;
   border-radius: 12px;
   margin-bottom: 10px;
+}
+
+.avatar-sheet {
+  width: 46px;
+  height: 46px;
+  font-size: 15px;
+  margin: 2px auto 10px;
 }
 
 .sheet h2 {
@@ -909,4 +964,37 @@ body {
   .radar-empty {
     display: none;
   }
+}
+
+/* ---------- Desktop app (Electron) ---------- */
+
+.desktop-app .desktop {
+  display: block;
+  padding: 0;
+  height: 100vh;
+}
+
+.desktop-app .window {
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.desktop-app .titlebar {
+  -webkit-app-region: drag;
+}
+
+.desktop-app .traffic-lights {
+  -webkit-app-region: no-drag;
+}
+
+.desktop-app .light {
+  cursor: default;
+}
+
+.desktop-app .titlebar-status,
+.desktop-app .badge {
+  -webkit-app-region: no-drag;
 }

@@ -30,6 +30,7 @@ const els = {
   transferList: $('#transfer-list'),
   emptyTransfers: $('#empty-transfers'),
   sheetBackdrop: $('#sheet-backdrop'),
+  sheetAvatar: $('#sheet-avatar'),
   sheetSender: $('#sheet-sender'),
   sheetFiles: $('#sheet-files'),
   sheetNote: $('#sheet-note'),
@@ -74,6 +75,19 @@ function deviceAvatar(name, className = 'avatar') {
   span.style.setProperty('--hue', hueFor(name))
   span.textContent = initials(name)
   return span
+}
+
+function fileBadge(fileName) {
+  const ext = (String(fileName).split('.').pop() || '').toLowerCase()
+  const known = [
+    'pdf', 'zip', 'txt', 'md', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'mp4', 'mov',
+    'mp3', 'wav', 'json', 'js', 'ts', 'html', 'css', 'doc', 'docx', 'xls', 'xlsx', 'exe',
+  ]
+  const badge = document.createElement('span')
+  badge.className = 'transfer-icon'
+  badge.style.setProperty('--hue', hueFor(ext || 'file'))
+  badge.textContent = known.includes(ext) ? ext.toUpperCase().slice(0, 4) : 'FILE'
+  return badge
 }
 
 /* ---------- rendering ---------- */
@@ -170,9 +184,7 @@ function renderTransfers() {
     const li = document.createElement('li')
     li.className = 'transfer'
 
-    const icon = document.createElement('span')
-    icon.className = 'transfer-icon'
-    icon.textContent = '📄'
+    const icon = fileBadge(row.fileName)
 
     const body = document.createElement('div')
     body.className = 'transfer-body'
@@ -235,7 +247,10 @@ function renderSheet() {
 
   const batch = queue.filter((item) => item.batchId === queue[0].batchId)
   els.sheetBackdrop.hidden = false
-  els.sheetSender.textContent = batch[0].sender || 'A nearby device'
+  const sender = batch[0].sender || 'A nearby device'
+  els.sheetSender.textContent = sender
+  els.sheetAvatar.textContent = initials(sender)
+  els.sheetAvatar.style.setProperty('--hue', hueFor(sender))
 
   els.sheetFiles.replaceChildren()
   let total = 0
@@ -396,6 +411,23 @@ dropTarget.addEventListener('drop', (event) => {
 })
 window.addEventListener('dragover', (event) => event.preventDefault())
 window.addEventListener('drop', (event) => event.preventDefault())
+
+/* In the desktop app the traffic lights are real window controls. */
+const desktop = window.airbridgeDesktop
+if (desktop) {
+  document.body.classList.add('desktop-app')
+  const light = (name) => document.querySelector(`.light.${name}`)
+  light('close').title = 'Close'
+  light('close').addEventListener('click', () => desktop.close())
+  light('minimize').title = 'Minimize'
+  light('minimize').addEventListener('click', () => desktop.minimize())
+  light('zoom').title = 'Zoom'
+  light('zoom').addEventListener('click', () => desktop.maximize())
+  document.querySelector('.titlebar').addEventListener('dblclick', (event) => {
+    if (event.target.closest('.traffic-lights')) return
+    desktop.maximize()
+  })
+}
 
 const events = new EventSource('/api/events')
 events.addEventListener('message', (event) => {

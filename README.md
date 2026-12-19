@@ -6,6 +6,14 @@
 
 <p align="center">AirDrop-style file sharing over your local network, wrapped in a macOS-inspired interface.</p>
 
+<p align="center">
+  <a href="https://github.com/slax-software/airbridge/releases/latest"><strong>Download for Windows</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://slax-software.github.io/airbridge/">Website</a>
+  &nbsp;·&nbsp;
+  <a href="#run-from-source">macOS &amp; Linux</a>
+</p>
+
 ![AirBridge sending files](docs/screenshot.png)
 
 ## Features
@@ -15,14 +23,24 @@
 - **AirDrop-style accept sheet** – incoming files wait for you to Accept or Decline before they touch your Downloads folder.
 - **Live progress and history** – per-file progress bars and a running list of sent/received transfers.
 - **Looks like it shipped with macOS** – traffic lights, translucent sidebar, SF-style typography, sheets that drop from the title bar, and automatic dark mode.
-- **Zero dependencies** – one Node process, Node's standard library only.
-- Runs on macOS, Windows and Linux.
+- **Desktop app and CLI** – a Windows installer with a native window, or `npm start` anywhere Node runs.
+- **Zero runtime dependencies** – the server uses Node's standard library only.
 
-## Quick start
+## Download
+
+The Windows installer lives on the [releases page](https://github.com/slax-software/airbridge/releases/latest):
+
+- **AirBridge-Setup.exe** – Windows 10/11, x64
+
+> The installer is unsigned, so Windows SmartScreen may warn on first launch ("More info" → "Run anyway").
+> On first run, allow AirBridge through the firewall – that is how it reaches other devices on your network.
+
+### Run from source
 
 Requires Node.js 18 or newer.
 
 ```bash
+npm install
 npm start
 ```
 
@@ -35,12 +53,7 @@ Then open `http://localhost:4173` – the terminal prints a Network address you 
   Receiving files into: C:\Users\you\Downloads\AirBridge
 ```
 
-Install it as a command if you like:
-
-```bash
-npm link
-airbridge
-```
+Prefer the desktop window? `npm run desktop` launches the Electron app, and `npm run dist` builds the installer.
 
 ## How it works
 
@@ -62,6 +75,14 @@ No accounts, no cloud, no pairing codes – just the local network.
 | `AIRBRIDGE_DISCOVERY_PORT` | `45892`                          | UDP discovery port               |
 | `AIRBRIDGE_DATA_DIR`      | OS temp dir                      | Pending transfer storage         |
 | `AIRBRIDGE_DOWNLOAD_DIR`  | `~/Downloads/AirBridge`          | Where accepted files are saved   |
+
+## Development
+
+```bash
+npm test        # smoke test: two instances discover each other and transfer a file
+npm run desktop # electron window
+npm run dist    # build the Windows installer into dist/
+```
 
 ## Security notes
 

@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html, body { margin: 0; background: #000; }
+      #icon { width: 256px; height: 256px; display: block; }
+    </style>
+  </head>
+  <body>
+    <a id="icon-link" href="#" aria-label="AirBridge icon" style="display:block; width:256px; height:256px">
+    <svg id="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#1b1440"/>
+          <stop offset="0.55" stop-color="#201646"/>
+          <stop offset="1" stop-color="#06232f"/>
+        </linearGradient>
+        <radialGradient id="glow" cx="0.5" cy="0.8" r="0.8">
+          <stop offset="0" stop-color="#7c3aed" stop-opacity="0.5"/>
+          <stop offset="0.55" stop-color="#0ea5e9" stop-opacity="0.16"/>
+          <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stop-color="#c084fc"/>
+          <stop offset="0.5" stop-color="#818cf8"/>
+          <stop offset="1" stop-color="#22d3ee"/>
+        </linearGradient>
+      </defs>
+      <rect x="64" y="64" width="896" height="896" rx="212" fill="url(#bg)"/>
+      <rect x="64" y="64" width="896" height="896" rx="212" fill="url(#glow)"/>
+      <g fill="none" stroke="url(#arc)" stroke-linecap="round">
+        <path d="M342 764 A170 170 0 0 1 682 764" stroke-width="62"/>
+        <path d="M222 764 A290 290 0 0 1 802 764" stroke-width="54" stroke-opacity="0.72"/>
+        <path d="M102 764 A410 410 0 0 1 922 764" stroke-width="46" stroke-opacity="0.45"/>
+      </g>
+      <g fill="#ffffff">
+        <circle cx="342" cy="764" r="46"/>
+        <circle cx="682" cy="764" r="46"/>
+      </g>
+      <rect x="65" y="65" width="894" height="894" rx="211" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="2"/>
+    </svg>
+    </a>
+  </body>
+</html>
