@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { createDiscovery } from './discovery.js'
@@ -79,8 +79,16 @@ export async function startAirBridge(options = {}) {
     path.join(os.homedir(), 'Downloads', 'AirBridge')
 
   const incomingDir = path.join(dataDir, 'incoming')
+  const settingsPath = path.join(dataDir, 'settings.json')
   const selfId = crypto.randomUUID()
-  const selfName = options.name ?? os.hostname()
+
+  let settings = {}
+  try {
+    settings = JSON.parse(await readFile(settingsPath, 'utf8'))
+  } catch {
+    // No settings yet.
+  }
+  let selfName = String(settings.name || options.name || os.hostname())
 
   let actualPort = 0
   let discovery = null
@@ -122,6 +130,31 @@ export async function startAirBridge(options = {}) {
       'Access-Control-Allow-Headers',
       'Content-Type, X-File-Name, X-Sender, X-Sender-Id, X-Batch-Id',
     )
+  }
+
+  async function readJsonBody(req, limit = 10_000) {
+    const chunks = []
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > limit) throw new Error('request body too large')
+      chunks.push(chunk)
+    }
+    if (!chunks.length) return {}
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  }
+
+  async function updateSettings(req, res) {
+    const body = await readJsonBody(req)
+    const name = String(body.name ?? '').trim().slice(0, 40)
+    if (!name) return json(res, 400, { error: 'name is required' })
+
+    selfName = name
+    settings = { ...settings, name }
+    await mkdir(dataDir, { recursive: true })
+    await writeFile(settingsPath, JSON.stringify(settings, null, 2))
+    broadcast()
+    json(res, 200, { ok: true, name: selfName })
   }
 
   async function serveStatic(res, pathname) {
@@ -171,6 +204,7 @@ export async function startAirBridge(options = {}) {
     const tmpPath = path.join(incomingDir, id)
 
     try {
+      await mkdir(incomingDir, { recursive: true })
       await pipeline(req, createWriteStream(tmpPath))
     } catch (err) {
       await rm(tmpPath, { force: true })
@@ -240,6 +274,7 @@ export async function startAirBridge(options = {}) {
       }
 
       if (pathname === '/api/state' && req.method === 'GET') return json(res, 200, snapshot())
+      if (pathname === '/api/settings' && req.method === 'POST') return await updateSettings(req, res)
       if (pathname === '/api/events' && req.method === 'GET') return handleEvents(req, res)
       if (pathname === '/api/incoming' && req.method === 'POST') {
         return await handleIncoming(req, res)
@@ -289,7 +324,7 @@ export async function startAirBridge(options = {}) {
 
   discovery = createDiscovery({
     id: selfId,
-    name: selfName,
+    getName: () => selfName,
     port: actualPort,
     discoveryPort,
     onChange: broadcast,

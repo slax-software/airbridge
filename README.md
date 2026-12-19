@@ -21,7 +21,8 @@
 - **Automatic discovery** – devices running AirBridge on the same network show up in the sidebar on their own.
 - **Drag & drop sending** – stage as many files as you like, pick a device, hit Send.
 - **AirDrop-style accept sheet** – incoming files wait for you to Accept or Decline before they touch your Downloads folder.
-- **Live progress and history** – per-file progress bars and a running list of sent/received transfers.
+- **Live progress and history** – per-file progress bars with transfer speed and time left, plus a running list of sent/received transfers.
+- **Native touches** – rename your device, get a system notification when files arrive, and jump to received files from the transfer list.
 - **Looks like it shipped with macOS** – traffic lights, translucent sidebar, SF-style typography, sheets that drop from the title bar, and automatic dark mode.
 - **Desktop app and CLI** – a Windows installer with a native window, or `npm start` anywhere Node runs.
 - **Zero runtime dependencies** – the server uses Node's standard library only.

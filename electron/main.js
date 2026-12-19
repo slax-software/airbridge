@@ -9,7 +9,9 @@ let bridge = null
 let win = null
 
 async function createWindow() {
-  bridge = await startAirBridge()
+  bridge = await startAirBridge({
+    dataDir: path.join(app.getPath('userData'), 'data'),
+  })
 
   win = new BrowserWindow({
     width: 1080,
@@ -47,6 +49,9 @@ ipcMain.on('window:maximize', () => {
   else win.maximize()
 })
 ipcMain.on('window:close', () => win?.close())
+ipcMain.on('file:reveal', (_event, filePath) => {
+  if (typeof filePath === 'string' && filePath) shell.showItemInFolder(filePath)
+})
 
 app.whenReady().then(createWindow)
 

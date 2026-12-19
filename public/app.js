@@ -132,9 +132,56 @@ function renderDevices() {
 function renderIdentity() {
   const name = state.self.name || 'This Device'
   els.titlebarDevice.textContent = name
-  els.selfName.textContent = name
   els.selfAvatar.textContent = initials(name)
   els.selfAvatar.style.setProperty('--hue', hueFor(name))
+  if (!els.selfName.querySelector('input')) els.selfName.textContent = name
+}
+
+function beginRename() {
+  if (els.selfName.querySelector('input')) return
+  const input = document.createElement('input')
+  input.className = 'rename-input'
+  input.value = state.self.name
+  input.maxLength = 40
+  input.setAttribute('aria-label', 'Device name')
+  els.selfName.textContent = ''
+  els.selfName.append(input)
+  input.focus()
+  input.select()
+
+  let finished = false
+  const finish = async (save) => {
+    if (finished) return
+    finished = true
+    const name = input.value.trim()
+    if (save && name && name !== state.self.name) {
+      try {
+        await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        })
+      } catch {
+        // SSE will bring the old name back if it failed.
+      }
+    }
+    input.remove()
+    renderIdentity()
+  }
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      input.blur()
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      finished = true
+      input.remove()
+      renderIdentity()
+    }
+  })
+  input.addEventListener('blur', () => finish(true))
 }
 
 function renderStaged() {
@@ -204,6 +251,11 @@ function renderTransfers() {
       sub.textContent = `To ${row.toName} · ${formatBytes(row.size)}`
       if (row.status === 'sending') {
         status.textContent = `${Math.round(row.progress * 100)}%`
+        if (row.speed > 0) {
+          const remaining = Math.ceil((row.size * (1 - row.progress)) / row.speed)
+          sub.textContent += ` · ${formatBytes(row.speed)}/s`
+          if (remaining > 0) sub.textContent += ` · ${remaining}s left`
+        }
         const progress = document.createElement('div')
         progress.className = 'progress'
         const fill = document.createElement('div')
@@ -225,6 +277,18 @@ function renderTransfers() {
       status.textContent = row.status === 'accepted' ? 'Received' : 'Declined'
       status.classList.add(row.status === 'accepted' ? 'done' : '')
       body.append(name, sub)
+
+      if (desktop && row.status === 'accepted' && row.path) {
+        const reveal = document.createElement('button')
+        reveal.className = 'transfer-action'
+        reveal.type = 'button'
+        reveal.textContent = 'Show'
+        reveal.title = row.path
+        reveal.addEventListener('click', () => desktop.revealFile(row.path))
+        li.append(icon, body, status, reveal)
+        els.transferList.append(li)
+        continue
+      }
     }
 
     li.append(icon, body, status)
@@ -321,7 +385,9 @@ function uploadFile(device, file, batchId, transfer) {
 
     xhr.upload.addEventListener('progress', (event) => {
       if (!event.lengthComputable) return
+      const elapsed = Math.max(0.001, (performance.now() - transfer.startedAt) / 1000)
       transfer.progress = event.loaded / event.total
+      transfer.speed = event.loaded / elapsed
       renderTransfers()
     })
 
@@ -357,6 +423,8 @@ async function sendStaged() {
       size: entry.file.size,
       toName: device.name,
       progress: 0,
+      speed: 0,
+      startedAt: performance.now(),
       status: 'sending',
       at: Date.now(),
     }
@@ -373,6 +441,8 @@ els.fileInput.addEventListener('change', () => {
   addFiles(els.fileInput.files)
   els.fileInput.value = ''
 })
+
+els.selfName.addEventListener('click', beginRename)
 
 els.send.addEventListener('click', sendStaged)
 
@@ -430,6 +500,24 @@ if (desktop) {
 }
 
 const events = new EventSource('/api/events')
+let lastNotifiedBatch = ''
+
+function notifyIncoming() {
+  const first = state.incoming[0]
+  if (!first || first.batchId === lastNotifiedBatch) return
+  lastNotifiedBatch = first.batchId
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  const count = state.incoming.filter((item) => item.batchId === first.batchId).length
+  new Notification('AirBridge', {
+    body: `${first.sender} wants to send you ${count} file${count === 1 ? '' : 's'}`,
+    icon: '/icon.svg',
+  })
+}
+
+if ('Notification' in window && Notification.permission === 'default') {
+  Notification.requestPermission().catch(() => {})
+}
+
 events.addEventListener('message', (event) => {
   let data
   try {
@@ -448,6 +536,7 @@ events.addEventListener('message', (event) => {
   if (!selectedDeviceId && state.devices.length) {
     selectedDeviceId = state.devices[0].id
   }
+  notifyIncoming()
   render()
 })
 

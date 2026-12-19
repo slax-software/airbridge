@@ -9,7 +9,7 @@ const DEVICE_TTL_MS = 6500
  * Every AirBridge instance announces itself on the discovery port. Peers keep
  * a small table of announced devices, expiring entries that go quiet.
  */
-export function createDiscovery({ id, name, port, discoveryPort, onChange }) {
+export function createDiscovery({ id, getName, port, discoveryPort, onChange }) {
   const devices = new Map()
   let announceTimer = null
   let expiryTimer = null
@@ -30,7 +30,7 @@ export function createDiscovery({ id, name, port, discoveryPort, onChange }) {
 
   function announce() {
     if (closed) return
-    const message = { app: 'airbridge', id, name, port }
+    const message = { app: 'airbridge', id, name: getName(), port }
     for (const address of ['255.255.255.255', '127.0.0.1']) {
       try {
         send(message, address)
